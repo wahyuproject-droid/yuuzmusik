@@ -12,35 +12,39 @@ jobs:
     timeout-minutes: 90
 
     steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Setup Python
-        uses: actions/setup-python@v5
+      - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
 
       - name: Extract Source
         shell: pwsh
         run: |
-          $zip = Get-ChildItem -Path . -Filter "*.zip" -File | Select-Object -First 1
-          if (!$zip) {
-            throw "File ZIP tidak ditemukan di repository"
-          }
-
-          Write-Host "Extracting $($zip.Name)"
+          $zip = Get-Item "YuuZMusik_APK_Builder.zip"
 
           python -m zipfile -e "$($zip.FullName)" source
 
           if ($LASTEXITCODE -ne 0) {
-            throw "Gagal mengekstrak ZIP"
+            throw "ZIP extraction failed"
           }
 
-          if (!(Test-Path "source/pubspec.yaml")) {
-            throw "pubspec.yaml tidak ditemukan"
+          $project = Get-ChildItem source -Recurse -Filter pubspec.yaml -File |
+            Where-Object {
+              (Test-Path (Join-Path $_.DirectoryName "android/app/build.gradle.kts")) -and
+              (Test-Path (Join-Path $_.DirectoryName "lib/main.dart"))
+            } |
+            Select-Object -First 1
+
+          if (!$project) {
+            throw "Flutter project not found in ZIP"
           }
 
-          Write-Host "Extract Source Success"
+          $root = $project.DirectoryName
+
+          "PROJECT_DIR=$root" >> $env:GITHUB_ENV
+
+          Write-Host "Project found: $root"
 
       - name: Setup Java
         uses: actions/setup-java@v4
@@ -59,42 +63,41 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Flutter Doctor
-        run: flutter doctor -v
-
       - name: Install Dependencies
-        working-directory: source
-        run: flutter pub get
+        shell: pwsh
+        run: |
+          Set-Location $env:PROJECT_DIR
+          flutter pub get
 
-      - name: Build YuuZMusik APK
-        working-directory: source
-        run: flutter build apk --release --android-skip-build-dependency-validation
+      - name: Build APK
+        shell: pwsh
+        run: |
+          Set-Location $env:PROJECT_DIR
+          flutter build apk --release --android-skip-build-dependency-validation
 
       - name: Prepare APK
         shell: pwsh
         run: |
-          $dir = "source/build/app/outputs/flutter-apk"
+          $dir = Join-Path $env:PROJECT_DIR "build/app/outputs/flutter-apk"
 
-          $apk = @(
-            "app-universal-release.apk",
-            "app-release.apk"
-          ) | ForEach-Object {
-            Join-Path $dir $_
-          } | Where-Object {
-            Test-Path $_
-          } | Select-Object -First 1
+          $apk = Get-ChildItem $dir -Filter "*.apk" |
+            Where-Object {
+              $_.Name -in @(
+                "app-universal-release.apk",
+                "app-release.apk"
+              )
+            } |
+            Select-Object -First 1
 
           if (!$apk) {
-            throw "Universal APK tidak ditemukan"
+            throw "APK not found"
           }
 
-          New-Item -ItemType Directory -Force -Path output | Out-Null
+          New-Item -ItemType Directory -Force output
 
-          Copy-Item $apk "output/YuuZMusik.apk"
+          Copy-Item $apk.FullName output/YuuZMusik.apk
 
-          Write-Host "APK Build Success"
-
-      - name: Upload YuuZMusik APK
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: YuuZMusik-APK
