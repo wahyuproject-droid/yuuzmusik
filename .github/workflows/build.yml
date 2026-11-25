@@ -22,29 +22,23 @@ jobs:
         shell: pwsh
         run: |
           $zip = Get-Item "YuuZMusik_APK_Builder.zip"
-
           python -m zipfile -e "$($zip.FullName)" source
 
           if ($LASTEXITCODE -ne 0) {
-            throw "ZIP extraction failed"
+            throw "Extraction failed"
           }
 
           $project = Get-ChildItem source -Recurse -Filter pubspec.yaml -File |
             Where-Object {
-              (Test-Path (Join-Path $_.DirectoryName "android/app/build.gradle.kts")) -and
-              (Test-Path (Join-Path $_.DirectoryName "lib/main.dart"))
+              Test-Path (Join-Path $_.DirectoryName "lib/main.dart")
             } |
             Select-Object -First 1
 
           if (!$project) {
-            throw "Flutter project not found in ZIP"
+            throw "Flutter project not found"
           }
 
-          $root = $project.DirectoryName
-
-          "PROJECT_DIR=$root" >> $env:GITHUB_ENV
-
-          Write-Host "Project found: $root"
+          "PROJECT_DIR=$($project.DirectoryName)" >> $env:GITHUB_ENV
 
       - name: Setup Java
         uses: actions/setup-java@v4
@@ -60,20 +54,40 @@ jobs:
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
+          flutter-version: '3.44.9'
           channel: stable
           cache: true
+
+      - name: Fix Gradle Compatibility
+        shell: pwsh
+        run: |
+          Set-Location $env:PROJECT_DIR
+
+          $file = "android/settings.gradle.kts"
+          $content = Get-Content $file -Raw
+          $content = $content.Replace('8.9.1', '8.12.1')
+          $content = $content.Replace('2.1.0', '2.2.21')
+          Set-Content $file $content -Encoding utf8
+
+          $file = "android/app/build.gradle.kts"
+          $content = Get-Content $file -Raw
+          $content = $content.Replace('VERSION_11', 'VERSION_17')
+          Set-Content $file $content -Encoding utf8
 
       - name: Install Dependencies
         shell: pwsh
         run: |
           Set-Location $env:PROJECT_DIR
+          flutter --version
+          flutter config --jdk-dir "$env:JAVA_HOME"
+          flutter clean
           flutter pub get
 
       - name: Build APK
         shell: pwsh
         run: |
           Set-Location $env:PROJECT_DIR
-          flutter build apk --release --android-skip-build-dependency-validation
+          flutter build apk --release
 
       - name: Prepare APK
         shell: pwsh
@@ -90,11 +104,10 @@ jobs:
             Select-Object -First 1
 
           if (!$apk) {
-            throw "APK not found"
+            throw "Universal APK not found"
           }
 
           New-Item -ItemType Directory -Force output
-
           Copy-Item $apk.FullName output/YuuZMusik.apk
 
       - name: Upload APK
