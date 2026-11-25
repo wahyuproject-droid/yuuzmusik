@@ -1,0 +1,45 @@
+name: Build YuuZMusik APK
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Extract Source
+        run: Expand-Archive -Path YuuZMusik_APK_Builder.zip -DestinationPath source -Force
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+
+      - name: Build APK
+        working-directory: source
+        run: |
+          flutter pub get
+          flutter build apk --release --android-skip-build-dependency-validation
+
+      - name: Rename APK
+        shell: pwsh
+        run: |
+          $apk = Get-ChildItem source/build/app/outputs/flutter-apk/*.apk | Where-Object { $_.Name -in @('app-universal-release.apk','app-release.apk') } | Select-Object -First 1
+          if (!$apk) { throw "APK not found" }
+          Copy-Item $apk.FullName YuuZMusik.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: YuuZMusik-APK
+          path: YuuZMusik.apk
