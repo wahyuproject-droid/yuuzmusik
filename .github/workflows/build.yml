@@ -3,43 +3,101 @@ name: Build YuuZMusik APK
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: windows-latest
+    timeout-minutes: 90
 
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
 
       - name: Extract Source
-        run: Expand-Archive -Path YuuZMusik_APK_Builder.zip -DestinationPath source -Force
+        shell: pwsh
+        run: |
+          $zip = Get-ChildItem -Path . -Filter "*.zip" -File | Select-Object -First 1
+          if (!$zip) {
+            throw "File ZIP tidak ditemukan di repository"
+          }
 
-      - uses: actions/setup-java@v4
+          Write-Host "Extracting $($zip.Name)"
+
+          python -m zipfile -e "$($zip.FullName)" source
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "Gagal mengekstrak ZIP"
+          }
+
+          if (!(Test-Path "source/pubspec.yaml")) {
+            throw "pubspec.yaml tidak ditemukan"
+          }
+
+          Write-Host "Extract Source Success"
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - uses: dtolnay/rust-toolchain@stable
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android,i686-linux-android
 
-      - uses: subosito/flutter-action@v2
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
         with:
           channel: stable
+          cache: true
 
-      - name: Build APK
+      - name: Flutter Doctor
+        run: flutter doctor -v
+
+      - name: Install Dependencies
         working-directory: source
-        run: |
-          flutter pub get
-          flutter build apk --release --android-skip-build-dependency-validation
+        run: flutter pub get
 
-      - name: Rename APK
+      - name: Build YuuZMusik APK
+        working-directory: source
+        run: flutter build apk --release --android-skip-build-dependency-validation
+
+      - name: Prepare APK
         shell: pwsh
         run: |
-          $apk = Get-ChildItem source/build/app/outputs/flutter-apk/*.apk | Where-Object { $_.Name -in @('app-universal-release.apk','app-release.apk') } | Select-Object -First 1
-          if (!$apk) { throw "APK not found" }
-          Copy-Item $apk.FullName YuuZMusik.apk
+          $dir = "source/build/app/outputs/flutter-apk"
 
-      - uses: actions/upload-artifact@v4
+          $apk = @(
+            "app-universal-release.apk",
+            "app-release.apk"
+          ) | ForEach-Object {
+            Join-Path $dir $_
+          } | Where-Object {
+            Test-Path $_
+          } | Select-Object -First 1
+
+          if (!$apk) {
+            throw "Universal APK tidak ditemukan"
+          }
+
+          New-Item -ItemType Directory -Force -Path output | Out-Null
+
+          Copy-Item $apk "output/YuuZMusik.apk"
+
+          Write-Host "APK Build Success"
+
+      - name: Upload YuuZMusik APK
+        uses: actions/upload-artifact@v4
         with:
           name: YuuZMusik-APK
-          path: YuuZMusik.apk
+          path: output/YuuZMusik.apk
+          if-no-files-found: error
+          retention-days: 30
