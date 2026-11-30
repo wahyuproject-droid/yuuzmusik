@@ -40,6 +40,12 @@ jobs:
 
           "PROJECT_DIR=$($project.DirectoryName)" >> $env:GITHUB_ENV
 
+      - name: Apply YuuZ V4 source overlay
+        shell: pwsh
+        run: |
+          python updates/v4/apply.py "$env:PROJECT_DIR"
+          if ($LASTEXITCODE -ne 0) { throw "Source overlay failed" }
+
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
