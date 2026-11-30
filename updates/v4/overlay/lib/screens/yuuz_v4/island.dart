@@ -1,45 +1,32 @@
 import 'dart:async';
-import 'dart:io';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:streambeats/blocs/lyrics/lyrics_cubit.dart';
 import 'package:streambeats/blocs/media_player/streambeats_player_cubit.dart';
+import 'package:streambeats/utils/load_image.dart';
 
-const _channel=MethodChannel('yuuzmusik/island');
-final _enabled=ValueNotifier(false);
-final _preset=ValueNotifier(0);
-final _size=ValueNotifier(1.0);
-const _colors=[0xFF111111,0xFF263128,0xFF193B13,0xFF303030,0xFF161D29,0xFF30223A];
-const _names=['Classic','Glass','Neon','Minimal','Capsule','Compact'];
+final _enabled = ValueNotifier<bool>(true);
+final _preset = ValueNotifier<int>(0);
+final _size = ValueNotifier<double>(1);
+const _names = ['Classic','Glass','Neon','Minimal','Capsule','Compact'];
+const _colors = [0xFF050505,0xFF19231D,0xFF10240C,0xFF151515,0xFF17212D,0xFF251A2C];
 
-class YuuzIslandSettings extends StatefulWidget {
+class YuuzIslandSettings extends StatelessWidget {
   const YuuzIslandSettings({super.key});
-  @override State<YuuzIslandSettings> createState()=>_YuuzIslandSettingsState();
-}
-class _YuuzIslandSettingsState extends State<YuuzIslandSettings> {
-  String message='';
-  Future<void> toggle(bool value) async {
-    if(!Platform.isAndroid)return;
-    try {
-      if(value && await _channel.invokeMethod<bool>('allowed')!=true) {
-        await _channel.invokeMethod('permission');
-        if(mounted)setState(()=>message='Izinkan tampil di atas aplikasi lain, lalu aktifkan sakelar kembali.');
-        return;
-      }
-      _enabled.value=value;
-      if(!value)await _channel.invokeMethod('hide');
-      if(mounted)setState(()=>message=value?'Aktif saat YuuZMusik berada di latar dan ada lagu.':'Dinonaktifkan.');
-    } catch (_) {if(mounted)setState(()=>message='Overlay tidak didukung perangkat ini.');}
-  }
-  @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('Dynamic Island')),body:ListView(padding:const EdgeInsets.all(20),children:[
-    ValueListenableBuilder<bool>(valueListenable:_enabled,builder:(_,v,__)=>SwitchListTile(title:const Text('Tampil di atas aplikasi lain'),subtitle:const Text('Opsional, Android 8+. Tidak membaca isi aplikasi lain.'),value:v,onChanged:Platform.isAndroid?toggle:null)),
-    if(message.isNotEmpty)Text(message),
-    const SizedBox(height:20),
-    ValueListenableBuilder<int>(valueListenable:_preset,builder:(_,v,__)=>Wrap(spacing:8,children:[for(var i=0;i<_names.length;i++)ChoiceChip(label:Text(_names[i]),selected:v==i,onSelected:(_)=>_preset.value=i)])),
-    ValueListenableBuilder<double>(valueListenable:_size,builder:(_,v,__)=>Slider(value:v,min:.8,max:1.2,onChanged:(n)=>_size.value=n)),
-    const Text('Ketuk pulau untuk membuka kontrol. Geser bagian judul untuk memindahkan posisi. Pengaturan aktif untuk sesi ini.'),
-  ]));
+  @override Widget build(BuildContext context)=>Scaffold(
+    appBar:AppBar(title:const Text('Dynamic Island')),
+    body:ListView(padding:const EdgeInsets.all(20),children:[
+      ValueListenableBuilder<bool>(valueListenable:_enabled,builder:(_,v,__)=>SwitchListTile(
+        title:const Text('Dynamic Island'),subtitle:const Text('Di dalam YuuZMusik, tanpa izin overlay Android.'),
+        value:v,onChanged:(n)=>_enabled.value=n)),
+      const SizedBox(height:16),const Text('Gaya pulau'),
+      ValueListenableBuilder<int>(valueListenable:_preset,builder:(_,v,__)=>Wrap(spacing:8,children:[
+        for(var i=0;i<_names.length;i++) ChoiceChip(label:Text(_names[i]),selected:v==i,onSelected:(_)=>_preset.value=i)])),
+      const SizedBox(height:16),const Text('Lebar pulau'),
+      ValueListenableBuilder<double>(valueListenable:_size,builder:(_,v,__)=>Slider(value:v,min:.8,max:1.2,onChanged:(n)=>_size.value=n)),
+      const Text('Ketuk untuk membuka lirik dan kontrol musik. Pengaturan berlaku selama sesi ini.'),
+    ]));
 }
 
 class YuuzIslandHost extends StatefulWidget {
@@ -48,61 +35,113 @@ class YuuzIslandHost extends StatefulWidget {
   @override State<YuuzIslandHost> createState()=>_YuuzIslandHostState();
 }
 class _YuuzIslandHostState extends State<YuuzIslandHost> with WidgetsBindingObserver {
-  Timer? timer;
-  bool background=false;
-  bool sending=false;
+  Timer? _timer;
+  bool _expanded=false,_active=true,_lastPlaying=false;
+  String _lastTrack='';
+  int _pulse=0;
   @override void initState(){
     super.initState();
-    if(!Platform.isAndroid)return;
     WidgetsBinding.instance.addObserver(this);
-    _enabled.addListener(sync);
-    _channel.setMethodCallHandler((call) async {
+    _enabled.addListener(_changed);_preset.addListener(_changed);_size.addListener(_changed);
+    _start();
+  }
+  void _start(){
+    _timer?.cancel();
+    if(_active&&_enabled.value) _timer=Timer.periodic(const Duration(milliseconds:200),(_){
       if(!mounted)return;
       final player=context.read<StreamBeatsPlayerCubit>().streambeatsPlayer;
-      switch(call.method){
-        case 'toggle': if(player.engine.playing){await player.pause();}else{await player.play();}break;
-        case 'next': await player.skipToNext();break;
-        case 'previous': await player.skipToPrevious();break;
-        case 'dismiss': _enabled.value=false;break;
+      final id=player.currentTrackInfo.id;
+      final playing=player.engine.playing;
+      if(playing||playing!=_lastPlaying||id!=_lastTrack||_expanded){
+        setState((){_lastTrack=id;_lastPlaying=playing;_pulse++;});
       }
     });
   }
+  void _changed(){if(!mounted)return;setState((){if(!_enabled.value)_expanded=false;});_start();}
   @override void didChangeAppLifecycleState(AppLifecycleState state){
-    background=state==AppLifecycleState.paused||state==AppLifecycleState.hidden;
-    timer?.cancel();
-    if(background)timer=Timer.periodic(const Duration(milliseconds:650),(_)=>sync());
-    sync();
-  }
-  Future<void> sync() async {
-    if(!Platform.isAndroid||!mounted||sending)return;
-    sending=true;
-    try {
-      if(!background||!_enabled.value){await _channel.invokeMethod('hide');return;}
-      final player=context.read<StreamBeatsPlayerCubit>().streambeatsPlayer;
-      final track=player.currentTrackInfo;
-      final total=player.engine.duration.inMilliseconds;
-      if(track.id.isEmpty||track.id=='Null'||total<=0){await _channel.invokeMethod('hide');return;}
-      final lyrics=context.read<LyricsCubit>().state;
-      final pos=player.engine.position;
-      var line='';
-      if(lyrics.track.id==track.id){
-        final adjusted=pos+Duration(milliseconds:lyrics.lyrics.offset??0);
-        for(final l in lyrics.lyrics.parsedLyrics?.lyrics??[]){
-          if(l.start>adjusted)break;
-          line=l.text;
-        }
-      }
-      await _channel.invokeMethod('update',{'title':track.title,'artist':track.artists.map((a)=>a.name).join(', '),'lyric':line,'playing':player.engine.playing,'progress':(pos.inMilliseconds/total*1000).round().clamp(0,1000),'color':_colors[_preset.value],'size':_size.value});
-    }catch(_){/* Overlay failure must not interrupt audio. */}
-    finally{sending=false;}
+    _active=state==AppLifecycleState.resumed;_start();if(mounted)setState((){});
   }
   @override void dispose(){
-    timer?.cancel();
-    if(Platform.isAndroid){
-      WidgetsBinding.instance.removeObserver(this);_enabled.removeListener(sync);
-      _channel.setMethodCallHandler(null);unawaited(_channel.invokeMethod('hide').catchError((_)=>null));
-    }
+    _timer?.cancel();WidgetsBinding.instance.removeObserver(this);
+    _enabled.removeListener(_changed);_preset.removeListener(_changed);_size.removeListener(_changed);
     super.dispose();
   }
-  @override Widget build(BuildContext context)=>widget.child;
+  Widget _cover(String? primary,String fallback,double size)=>ClipRRect(
+    borderRadius:BorderRadius.circular(9),child:SizedBox(width:size,height:size,child:LoadImageCached(
+      imageUrl:primary??fallback,fallbackUrl:fallback,fit:BoxFit.cover)));
+  Widget _wave(bool playing)=>Row(mainAxisSize:MainAxisSize.min,children:[
+    for(var i=0;i<5;i++)AnimatedContainer(duration:const Duration(milliseconds:180),curve:Curves.easeOut,
+      margin:const EdgeInsets.symmetric(horizontal:1.5),width:3,
+      height:playing?7+11*math.sin(_pulse*.8+i*1.6).abs():5,
+      decoration:BoxDecoration(color:Colors.white70,borderRadius:BorderRadius.circular(3))),
+  ]);
+  @override Widget build(BuildContext context){
+    final player=context.read<StreamBeatsPlayerCubit>().streambeatsPlayer;
+    final track=player.currentTrackInfo;
+    final playing=player.engine.playing;
+    final position=player.engine.position;
+    final total=player.engine.duration.inMilliseconds;
+    final progress=total>0?(position.inMilliseconds/total).clamp(0.0,1.0).toDouble():0.0;
+    final lyrics=context.watch<LyricsCubit>().state;
+    final adjusted=position+Duration(milliseconds:lyrics.lyrics.offset??0);
+    String lineText='';
+    Widget? lineWidget;
+    if(lyrics.track.id==track.id){
+      for(final line in (lyrics.lyrics.parsedLyrics?.lyrics??[]).reversed){
+        if(line.start<=adjusted){
+          lineText=line.text;
+          if(line.words.isNotEmpty)lineWidget=Text.rich(TextSpan(children:[
+            for(final word in line.words)TextSpan(text:word.text,style:TextStyle(color:adjusted>=word.start?Colors.white:Colors.white38)),
+          ]),maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:15,fontWeight:FontWeight.w700));
+          break;
+        }
+      }
+    }
+    return LayoutBuilder(builder:(context,c){
+      final visible=_enabled.value&&track.id.isNotEmpty&&track.id!='Null'&&c.maxHeight>300;
+      final expanded=_expanded&&c.maxHeight>450;
+      final width=math.min(math.max(0.0,c.maxWidth-20),(expanded?370.0:194.0)*_size.value);
+      return Column(children:[
+        if(visible)Material(color:Theme.of(context).scaffoldBackgroundColor,child:Padding(
+          padding:EdgeInsets.only(top:MediaQuery.paddingOf(context).top+6,bottom:5),
+          child:Center(child:AnimatedContainer(
+            duration:const Duration(milliseconds:360),curve:Curves.easeOutCubic,width:width,
+            clipBehavior:Clip.antiAlias,decoration:BoxDecoration(color:Color(_colors[_preset.value]),
+              borderRadius:BorderRadius.circular(30),border:Border.all(color:Colors.white12)),
+            child:AnimatedSize(duration:const Duration(milliseconds:340),curve:Curves.easeOutCubic,alignment:Alignment.topCenter,
+              child:expanded?Padding(padding:const EdgeInsets.fromLTRB(15,12,15,8),child:Column(
+                mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
+                  InkWell(onTap:()=>setState(()=>_expanded=false),child:Row(children:[
+                    _cover(track.thumbnail.urlLow,track.thumbnail.url,46),const SizedBox(width:10),
+                    Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+                      Text(track.title,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.white,fontSize:16,fontWeight:FontWeight.w800)),
+                      Text(track.artists.map((a)=>a.name).join(', '),maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.white60,fontSize:12)),
+                    ])),_wave(playing),
+                  ])),
+                  const SizedBox(height:12),
+                  lineWidget??Text(lineText.isNotEmpty?lineText:lyrics is LyricsLoading?'Mencari lirik…':'Lirik sinkron belum tersedia',
+                    maxLines:2,overflow:TextOverflow.ellipsis,style:TextStyle(color:lineText.isEmpty?Colors.white54:Colors.white,fontSize:15,fontWeight:FontWeight.w700)),
+                  const SizedBox(height:5),
+                  ClipRRect(borderRadius:BorderRadius.circular(5),child:LinearProgressIndicator(value:progress,minHeight:3,color:Colors.white,backgroundColor:Colors.white24)),
+                  Row(mainAxisAlignment:MainAxisAlignment.spaceEvenly,children:[
+                    IconButton(tooltip:'Sebelumnya',onPressed:()=>player.skipToPrevious(),icon:const Icon(Icons.skip_previous_rounded,color:Colors.white)),
+                    IconButton(tooltip:playing?'Jeda':'Putar',onPressed:()async{if(playing){await player.pause();}else{await player.play();}if(mounted)setState((){});},
+                      icon:Icon(playing?Icons.pause_rounded:Icons.play_arrow_rounded,size:29,color:Colors.white)),
+                    IconButton(tooltip:'Berikutnya',onPressed:()=>player.skipToNext(),icon:const Icon(Icons.skip_next_rounded,color:Colors.white)),
+                    IconButton(tooltip:'Tutup',onPressed:()=>setState(()=>_expanded=false),icon:const Icon(Icons.close_rounded,color:Colors.white70,size:20)),
+                  ]),
+                ])):InkWell(
+                  onTap:(){setState(()=>_expanded=true);if(lyrics.track.id!=track.id)context.read<LyricsCubit>().getLyrics(track);},
+                  child:Padding(padding:const EdgeInsets.symmetric(horizontal:8,vertical:5),child:Row(children:[
+                    _cover(track.thumbnail.urlLow,track.thumbnail.url,30),const SizedBox(width:8),
+                    Expanded(child:Text(track.title,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.white,fontSize:11,fontWeight:FontWeight.w600))),
+                    const SizedBox(width:7),_wave(playing),
+                  ]))),
+            ),
+          )),
+        )),
+        Expanded(child:MediaQuery.removePadding(context:context,removeTop:visible,child:widget.child)),
+      ]);
+    });
+  }
 }

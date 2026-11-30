@@ -14,7 +14,7 @@ def edit(path, old, new, count=1):
     p.write_text(s.replace(old, new), encoding="utf-8")
 
 # Keep the established package identifier and signing configuration.
-edit("pubspec.yaml", "version: 3.3.0+13", "version: 4.0.0-dev.1+14")
+edit("pubspec.yaml", "version: 3.3.0+13", "version: 4.0.0-dev.2+15")
 for file in (here / "overlay").rglob("*"):
     if file.is_file():
         dest = root / file.relative_to(here / "overlay")
@@ -183,7 +183,9 @@ edit(p, "                  _buildSectionTitle('FITUR'),", """                  _
 p = "lib/main.dart"
 edit(p, "import 'dart:async';", "import 'dart:async';\nimport 'package:streambeats/screens/yuuz_v4/island.dart';")
 edit(p, "                          child: child!,", "                          child: YuuzIslandHost(child: child!),")
-p = "android/app/src/main/AndroidManifest.xml"
-edit(p, '    <uses-permission android:name="android.permission.INTERNET" />', '    <uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />')
-edit(p, 'android:name="com.ryanheise.audioservice.AudioServiceActivity"', 'android:name=".MainActivity"')
-print("Applied YuuZ V4 preview source overlay")
+# The new Island is Flutter-only; keep the original audio activity.
+edit("pubspec.yaml", "  cached_network_image: ^3.4.1\n", "  cached_network_image: ^3.4.1\n  image: 4.8.0\n")
+manifest = (root / "android/app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
+if "SYSTEM_ALERT_WINDOW" in manifest:
+    raise RuntimeError("Unexpected system overlay permission in base manifest")
+print("Applied YuuZ V4 dev.2: in-app island and poster studio")

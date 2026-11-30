@@ -12,3 +12,8 @@ Implemented source changes (not yet compiled/device-tested):
 - Existing upstream license/credits remain intact.
 
 QA required: run Build YuuZMusik APK on main, then install and test on Android. Confirm old data and audio controls, lyric tokens and cached LRC, playback/seek accounting, PNG export, import plugin behavior, overlay permission and cleanup. Treat this version as a preview, not a stable release.
+
+## V4.0.0-dev.2 (build 15)
+- In-app Dynamic Island with cover, tap-to-expand timed lyrics, playback progress, controls, six presets. Reserves layout space, not system overlay. Removed overlay native activity and permission injection.
+- Poster Studio: five floating draggable cards, photo background, blur/darkness/glow, three card styles and four palettes, random design, 9:16/1:1/16:9, PNG 720/1080 px width and animated silent GIF 320/480 px width at 4 fps, 8/10/15 seconds. Share sheet saves/shares.
+- MP4, audio, video background and automatic foreground segmentation are not implemented. Device testing remains necessary.
