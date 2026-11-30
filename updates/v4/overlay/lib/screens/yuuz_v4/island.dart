@@ -5,6 +5,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:streambeats/blocs/lyrics/lyrics_cubit.dart';
 import 'package:streambeats/blocs/media_player/streambeats_player_cubit.dart';
 import 'package:streambeats/utils/load_image.dart';
+import 'package:streambeats/screens/yuuz_v4/listening_tools.dart';
 
 final _enabled = ValueNotifier<bool>(true);
 final _preset = ValueNotifier<int>(0);
@@ -39,6 +40,9 @@ class _YuuzIslandHostState extends State<YuuzIslandHost> with WidgetsBindingObse
   bool _expanded=false,_active=true,_lastPlaying=false;
   String _lastTrack='';
   int _pulse=0;
+  String _requestedTrack = '';
+  String _lastSurface = '';
+  int _surfaceTick = 0;
   @override void initState(){
     super.initState();
     WidgetsBinding.instance.addObserver(this);
@@ -47,12 +51,30 @@ class _YuuzIslandHostState extends State<YuuzIslandHost> with WidgetsBindingObse
   }
   void _start(){
     _timer?.cancel();
-    if(_active&&_enabled.value) _timer=Timer.periodic(const Duration(milliseconds:200),(_){
+    _timer=Timer.periodic(Duration(milliseconds: _active && _enabled.value ? 200 : 1000),(_){
       if(!mounted)return;
       final player=context.read<StreamBeatsPlayerCubit>().streambeatsPlayer;
-      final id=player.currentTrackInfo.id;
+      final track=player.currentTrackInfo;
+      final id=track.id;
       final playing=player.engine.playing;
-      if(playing||playing!=_lastPlaying||id!=_lastTrack||_expanded){
+      final cubit=context.read<LyricsCubit>();
+      if (id.isNotEmpty && id!='Null' && id!=_requestedTrack) {
+        _requestedTrack=id;
+        if (cubit.state.track.id!=id || cubit.state is LyricsError) {
+          unawaited(cubit.getLyrics(track).catchError((_) {}));
+        }
+      }
+      if (++_surfaceTick % (_active && _enabled.value ? 5 : 1) == 0) {
+        final line = yuuzCurrentLine(cubit.state, id, player.engine.position);
+        final title = id=='Null' ? '' : track.title;
+        final artist = track.artists.map((a)=>a.name).join(', ');
+        final key = [title,artist,line,playing].join('|');
+        if (key != _lastSurface) {
+          _lastSurface=key;
+          unawaited(YuuzAndroidSurface.publish(title,artist,line,playing));
+        }
+      }
+      if(_active && _enabled.value && (playing||playing!=_lastPlaying||id!=_lastTrack||_expanded)){
         setState((){_lastTrack=id;_lastPlaying=playing;_pulse++;});
       }
     });
@@ -131,7 +153,7 @@ class _YuuzIslandHostState extends State<YuuzIslandHost> with WidgetsBindingObse
                     IconButton(tooltip:'Tutup',onPressed:()=>setState(()=>_expanded=false),icon:const Icon(Icons.close_rounded,color:Colors.white70,size:20)),
                   ]),
                 ])):InkWell(
-                  onTap:(){setState(()=>_expanded=true);if(lyrics.track.id!=track.id)context.read<LyricsCubit>().getLyrics(track);},
+                  onTap:()=>setState(()=>_expanded=true),
                   child:Padding(padding:const EdgeInsets.symmetric(horizontal:8,vertical:5),child:Row(children:[
                     _cover(track.thumbnail.urlLow,track.thumbnail.url,30),const SizedBox(width:8),
                     Expanded(child:Text(track.title,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.white,fontSize:11,fontWeight:FontWeight.w600))),

@@ -14,7 +14,7 @@ def edit(path, old, new, count=1):
     p.write_text(s.replace(old, new), encoding="utf-8")
 
 # Keep the established package identifier and signing configuration.
-edit("pubspec.yaml", "version: 3.3.0+13", "version: 4.0.0-dev.2+15")
+edit("pubspec.yaml", "version: 3.3.0+13", "version: 4.0.0-dev.3+16")
 for file in (here / "overlay").rglob("*"):
     if file.is_file():
         dest = root / file.relative_to(here / "overlay")
@@ -159,16 +159,24 @@ p = "lib/screens/widgets/home_sidebar_drawer.dart"
 edit(p, "import 'package:flutter/material.dart';", """import 'package:flutter/material.dart';
 import 'package:streambeats/core/constants/route_paths.dart';
 import 'package:streambeats/screens/yuuz_v4/recap_view.dart';
-import 'package:streambeats/screens/yuuz_v4/poster_view.dart';
+import 'package:streambeats/screens/yuuz_v4/listening_tools.dart';
 import 'package:streambeats/screens/yuuz_v4/island.dart';""")
 edit(p, "                  _buildSectionTitle('FITUR'),", """                  _buildSectionTitle('YUUZ STUDIO'),
                   _buildDrawerItem(label: 'Recap & Streak', icon: Icons.auto_graph_rounded, onTap: () {
                     final nav = Navigator.of(context); nav.pop();
                     nav.push(MaterialPageRoute(builder: (_) => const YuuzRecapView()));
                   }),
-                  _buildDrawerItem(label: 'Poster Studio', icon: Icons.photo_library_outlined, onTap: () {
+                  _buildDrawerItem(label: 'Mode Ambient', icon: Icons.nightlight_round, onTap: () {
                     final nav = Navigator.of(context); nav.pop();
-                    nav.push(MaterialPageRoute(builder: (_) => const YuuzPosterView()));
+                    nav.push(MaterialPageRoute(builder: (_) => const YuuzAmbientView()));
+                  }),
+                  _buildDrawerItem(label: 'Alarm Musik', icon: Icons.alarm_rounded, onTap: () {
+                    final nav = Navigator.of(context); nav.pop();
+                    nav.push(MaterialPageRoute(builder: (_) => const YuuzAlarmView()));
+                  }),
+                  _buildDrawerItem(label: 'Widget & Lirik Layar Kunci', icon: Icons.widgets_outlined, onTap: () {
+                    final nav = Navigator.of(context); nav.pop();
+                    nav.push(MaterialPageRoute(builder: (_) => const YuuzSurfaceSettings()));
                   }),
                   _buildDrawerItem(label: 'Transfer Playlist', icon: Icons.playlist_add_rounded, onTap: () {
                     final router = GoRouter.of(context); Navigator.pop(context);
@@ -183,9 +191,88 @@ edit(p, "                  _buildSectionTitle('FITUR'),", """                  _
 p = "lib/main.dart"
 edit(p, "import 'dart:async';", "import 'dart:async';\nimport 'package:streambeats/screens/yuuz_v4/island.dart';")
 edit(p, "                          child: child!,", "                          child: YuuzIslandHost(child: child!),")
-# The new Island is Flutter-only; keep the original audio activity.
-edit("pubspec.yaml", "  cached_network_image: ^3.4.1\n", "  cached_network_image: ^3.4.1\n  image: 4.8.0\n")
-manifest = (root / "android/app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
+# Always initialize the lyrics listener, including restored playback.
+edit("lib/main.dart", "          create: (context) => LyricsCubit(", "          lazy: false,\n          create: (context) => LyricsCubit(")
+p = "lib/blocs/lyrics/lyrics_cubit.dart"
+edit(p, "import 'dart:developer';", "import 'dart:developer';\nimport 'package:streambeats/services/yuuz_auto_lyrics.dart';")
+edit(p, """    if (priority.isEmpty) {
+      emit(LyricsNoPlugin(track));
+      return;
+    }
+
+""", "")
+edit(p, "    final candidates = await Future.wait(priority.map((pluginId) async {", "    final fallbackFuture = YuuzAutoLyrics.fetch(track);\n    final candidates = await Future.wait(priority.map((pluginId) async {")
+edit(p, "    Lyrics? winner;", "    Lyrics? winner;")
+edit(p, """    if (winner != null) {
+      emit(LyricsLoaded(winner, track));""", """    final fallback = await fallbackFuture;
+    if (_isStale(requestId) || isClosed) return;
+    if (fallback != null && score(fallback) > (winner == null ? 0 : score(winner))) winner = fallback;
+    if (winner != null) {
+      emit(LyricsLoaded(winner, track));""")
+# Preserve chosen plugin ordering while also considering all other loaded lyric providers.
+edit(p, "    if (active.isNotEmpty) return active;\n", "")
+edit(p, """      return available
+          .where((plugin) =>
+              plugin.pluginType == PluginType.lyricsProvider &&
+              loadedIds.contains(plugin.manifest.id))
+          .map((plugin) => plugin.manifest.id)
+          .toList();""", """      return <String>{
+        ...active,
+        ...available.where((plugin) =>
+              plugin.pluginType == PluginType.lyricsProvider &&
+              loadedIds.contains(plugin.manifest.id)).map((plugin) => plugin.manifest.id),
+      }.toList();""")
+edit(p, """      log('Failed to enumerate lyrics plugins: $e', name: 'LyricsCubit');
+      return [];""", """      log('Failed to enumerate lyrics plugins: $e', name: 'LyricsCubit');
+      return active;""")
+# Fix cached empty lyrics and a potentially stale initial media item.
+edit(p, "    if (cached != null && cached.mediaID == track.id) {", "    if (cached != null && cached.mediaID == track.id && (cached.lyricsPlain.trim().isNotEmpty || cached.parsedLyrics?.lyrics.isNotEmpty == true)) {")
+# Sleep timer deadline is managed by TimerBloc.
+p = "lib/blocs/timer/timer_bloc.dart"
+edit(p, "  StreamSubscription<int>? _tickerSubscription;", """  StreamSubscription<int>? _tickerSubscription;
+  DateTime? _deadline;
+  void _schedule(int seconds) {
+    _tickerSubscription?.cancel();
+    _deadline = DateTime.now().add(Duration(seconds: seconds));
+    _tickerSubscription = Stream.periodic(const Duration(seconds: 1), (_) {
+      final ms = _deadline?.difference(DateTime.now()).inMilliseconds ?? 0;
+      return ms > 0 ? (ms / 1000).ceil() : 0;
+    }).listen((duration) {
+      if (!isClosed) add(_TimerTicked(duration: duration));
+    });
+  }""")
+edit(p, """    _tickerSubscription?.cancel();
+    _tickerSubscription =
+        _ticker.tick(ticks: event.duration).listen((duration) {
+      add(_TimerTicked(duration: duration));
+    });""", "    _schedule(event.duration);")
+edit(p, """      _tickerSubscription?.pause();
+      emit(TimerRunPause(state.duration));""", """      final ms = _deadline?.difference(DateTime.now()).inMilliseconds ?? 0;
+      _tickerSubscription?.cancel();
+      _deadline = null;
+      emit(TimerRunPause(ms > 0 ? (ms / 1000).ceil() : 0));""")
+edit(p, "      _tickerSubscription?.resume();", "      _schedule(state.duration);")
+edit(p, "    emit(const TimerInitial(_duration));", "    _deadline = null;\n    emit(const TimerInitial(_duration));")
+edit(p, "    emit(const TimerRunStopped());", "    _deadline = null;\n    emit(const TimerRunStopped());")
+edit(p, "    if (event.duration > 0) {", "    if (state is! TimerRunInProgress) return;\n    if (event.duration > 0) {")
+edit(p, "      emit(const TimerRunComplete());", "      _tickerSubscription?.cancel();\n      _deadline = null;\n      emit(const TimerRunComplete());")
+edit("lib/screens/screen/home_views/timer_view.dart", "    _timerBlocSubscription = context.read<TimerBloc>().stream.listen((event) {", """    final initial = context.read<TimerBloc>().state;
+    parseDuration(initial.duration, (v) => _currentHour = v,
+        (v) => _currentMinute = v, (v) => _currentSecond = v);
+    _timerBlocSubscription = context.read<TimerBloc>().stream.listen((event) {
+      if (!mounted) return;""")
+# Native surfaces are app widgets and standard notifications, never system overlays.
+p = "android/app/src/main/AndroidManifest.xml"
+edit(p, '    <uses-permission android:name="android.permission.INTERNET" />', '    <uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />')
+edit(p, 'android:name="com.ryanheise.audioservice.AudioServiceActivity"', 'android:name=".MainActivity"')
+edit(p, '        <meta-data\n            android:name="flutterEmbedding"', '''        <receiver android:name=".YuuzMusicWidget" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/yuuz_music_widget" />
+        </receiver>
+
+        <meta-data
+            android:name="flutterEmbedding"''')
+manifest = (root / p).read_text(encoding="utf-8")
 if "SYSTEM_ALERT_WINDOW" in manifest:
-    raise RuntimeError("Unexpected system overlay permission in base manifest")
-print("Applied YuuZ V4 dev.2: in-app island and poster studio")
+    raise RuntimeError("Unexpected system overlay permission")
+print("Applied V4 dev.3: automatic lyrics, ambient, widgets, lock-screen notification and alarm")

@@ -1,19 +1,12 @@
-# YuuZMusik V4.0.0-dev.1 — preview source overlay
+# YuuZMusik V4.0.0-dev.3 (build 16)
 
-The original V3.3.0 archive remains unchanged. The workflow extracts it, then applies updates/v4/apply.py. Manual workflow dispatch remains the same. No APK is published by this commit. Package ID and signing configuration are preserved.
-
-Implemented source changes (not yet compiled/device-tested):
-- Enhanced LRC word timing from provider tokens, per-word/per-line selection and proper fractional timestamp parsing. Concurrent provider requests prioritize timed results; manual source search stays available.
-- Local measured playback duration, top songs/artists and daily streak (one minute/day), periods 7/30/365 days. Data begins at this version; no fabricated historical minutes.
-- Poster Studio: select up to five recent tracks/current track, choose photo, export/share PNG at 2x/3x resolution. Does not yet include foreground segmentation, video/GIF or audio export.
-- Transfer Playlist shortcut to the existing plugin-based importer. Spotify/Apple Music URL support depends on installed compatible importer plugins. No new OAuth or animated artwork integration.
-- Opt-in Android overlay prototype: six presets, size, draggable position, live line lyrics, progress and transport controls. No lock-screen overlay or reading other applications; only while app is backgrounded and engine is available. Cover art, custom color picker, persistence across process death and OEM compatibility testing remain unfinished.
-- Translation requires a configured licensed translation service; not implemented yet.
-- Existing upstream license/credits remain intact.
-
-QA required: run Build YuuZMusik APK on main, then install and test on Android. Confirm old data and audio controls, lyric tokens and cached LRC, playback/seek accounting, PNG export, import plugin behavior, overlay permission and cleanup. Treat this version as a preview, not a stable release.
-
-## V4.0.0-dev.2 (build 15)
-- In-app Dynamic Island with cover, tap-to-expand timed lyrics, playback progress, controls, six presets. Reserves layout space, not system overlay. Removed overlay native activity and permission injection.
-- Poster Studio: five floating draggable cards, photo background, blur/darkness/glow, three card styles and four palettes, random design, 9:16/1:1/16:9, PNG 720/1080 px width and animated silent GIF 320/480 px width at 4 fps, 8/10/15 seconds. Share sheet saves/shares.
-- MP4, audio, video background and automatic foreground segmentation are not implemented. Device testing remains necessary.
+Changes relative to dev.2:
+- Removed Poster Studio and its GIF dependency. Kept in-app Dynamic Island and Recap.
+- Lyrics automatically fetch on track change. Active providers are searched concurrently; LRCLIB metadata lookup is a fallback. No manual source selection required. A match is not guaranteed for all tracks; word sync depends on provider timing.
+- New ambient listening screen: clock, artwork, dark/cover backdrop, current synchronized lyric, progress, playback controls.
+- Android home widget with title/artist, lyric, launcher icon and media buttons. Pin via supported launcher or add manually. Live refresh while the app/player process is running.
+- Opt-in silent public lock-screen lyrics notification, subject to notification permission and OEM lock-screen policy. No SYSTEM_ALERT_WINDOW permission.
+- Alarm uses Android Clock intent with user-selected time and optional local audio document URI. Confirm in Clock; custom tone support varies. No stream alarm or forced foreground launch.
+- Existing sleep timer now tracks a deadline and restores display on reopen. Timers may be delayed if Android suspends/kills the process.
+- Original package ID and signing configuration unchanged. No new signing key; prior CI logs indicate debug signing, so upgrade compatibility is not guaranteed.
+- Source changes require CI and device tests. No claim of bug-free operation. Test widget media buttons, notification visibility, alarm confirmation, timer pause/resume, lyrics without plugins and ambient mode.
