@@ -2,6 +2,12 @@ name: Build YuuZMusik APK
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'updates/v4/**'
+      - '.github/workflows/build.yml'
+      - 'YuuZMusik_APK_Builder.zip'
 
 permissions:
   contents: read
@@ -43,6 +49,8 @@ jobs:
       - name: Apply YuuZ V4 source overlay
         shell: pwsh
         run: |
+          python -m py_compile updates/v4/apply.py
+          if ($LASTEXITCODE -ne 0) { throw "Invalid source overlay script" }
           python updates/v4/apply.py "$env:PROJECT_DIR"
           if ($LASTEXITCODE -ne 0) { throw "Source overlay failed" }
 
@@ -88,12 +96,14 @@ jobs:
           flutter config --jdk-dir "$env:JAVA_HOME"
           flutter clean
           flutter pub get
+          if ($LASTEXITCODE -ne 0) { throw "Dependency resolution failed" }
 
       - name: Build APK
         shell: pwsh
         run: |
           Set-Location $env:PROJECT_DIR
           flutter build apk --release
+          if ($LASTEXITCODE -ne 0) { throw "APK build failed" }
 
       - name: Prepare APK
         shell: pwsh

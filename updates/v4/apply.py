@@ -172,7 +172,7 @@ edit(p, "                  _buildSectionTitle('FITUR'),", """                  _
                   }),
                   _buildDrawerItem(label: 'Transfer Playlist', icon: Icons.playlist_add_rounded, onTap: () {
                     final router = GoRouter.of(context); Navigator.pop(context);
-                    router.goNamed(RoutePaths.importMediaFromPlatforms);
+                    router.pushNamed(RoutePaths.importMediaFromPlatforms);
                   }),
                   _buildDrawerItem(label: 'Dynamic Island', icon: Icons.picture_in_picture_alt_rounded, onTap: () {
                     final nav = Navigator.of(context); nav.pop();
