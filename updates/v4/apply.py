@@ -14,7 +14,7 @@ def edit(path, old, new, count=1):
     p.write_text(s.replace(old, new), encoding="utf-8")
 
 # Keep the established package identifier and signing configuration.
-edit("pubspec.yaml", "version: 3.3.0+13", "version: 4.0.0-dev.3+16")
+edit("pubspec.yaml", "version: 3.3.0+13", "version: 4.0.0-dev.4+17")
 for file in (here / "overlay").rglob("*"):
     if file.is_file():
         dest = root / file.relative_to(here / "overlay")
@@ -261,9 +261,9 @@ edit("lib/screens/screen/home_views/timer_view.dart", "    _timerBlocSubscriptio
         (v) => _currentMinute = v, (v) => _currentSecond = v);
     _timerBlocSubscription = context.read<TimerBloc>().stream.listen((event) {
       if (!mounted) return;""")
-# Native surfaces are app widgets and standard notifications, never system overlays.
+# Native surfaces include an optional fixed-position island.
 p = "android/app/src/main/AndroidManifest.xml"
-edit(p, '    <uses-permission android:name="android.permission.INTERNET" />', '    <uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />')
+edit(p, '    <uses-permission android:name="android.permission.INTERNET" />', '    <uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />\n    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />')
 edit(p, 'android:name="com.ryanheise.audioservice.AudioServiceActivity"', 'android:name=".MainActivity"')
 edit(p, '        <meta-data\n            android:name="flutterEmbedding"', '''        <receiver android:name=".YuuzMusicWidget" android:exported="false">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
@@ -273,6 +273,6 @@ edit(p, '        <meta-data\n            android:name="flutterEmbedding"', '''  
         <meta-data
             android:name="flutterEmbedding"''')
 manifest = (root / p).read_text(encoding="utf-8")
-if "SYSTEM_ALERT_WINDOW" in manifest:
-    raise RuntimeError("Unexpected system overlay permission")
+if manifest.count("SYSTEM_ALERT_WINDOW") != 1:
+    raise RuntimeError("Expected exactly one island permission")
 print("Applied V4 dev.3: automatic lyrics, ambient, widgets, lock-screen notification and alarm")

@@ -21,6 +21,10 @@ import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : AudioServiceActivity() {
     private var pendingAudio: MethodChannel.Result? = null
+    private val island by lazy { YuuzFixedIsland(this) }
+    override fun onResume() { super.onResume(); island.foreground = true; island.hide() }
+    override fun onPause() { island.foreground = false; super.onPause() }
+    override fun onDestroy() { island.close(); super.onDestroy() }
     private val prefs get() = getSharedPreferences("yuuz_surfaces", MODE_PRIVATE)
     private val notifications get() = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     private val notifyId = 40421
@@ -34,6 +38,17 @@ class MainActivity : AudioServiceActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "yuuzmusik/surfaces").setMethodCallHandler { call, result ->
             try {
                 when (call.method) {
+                    "islandEnabled" -> result.success(island.enabled())
+                    "setIslandEnabled" -> result.success(island.setEnabled(call.arguments as? Boolean ?: false))
+                    "hideIsland" -> { island.hide(); result.success(null) }
+                    "updateIsland" -> {
+                        island.update(call.argument<String>("title") ?: "", call.argument<String>("artist") ?: "",
+                            call.argument<String>("line") ?: "", call.argument<Boolean>("playing") == true,
+                            call.argument<Number>("progress")?.toInt() ?: 0, call.argument<String>("cover") ?: "",
+                            call.argument<Number>("color")?.toInt() ?: android.graphics.Color.BLACK,
+                            call.argument<Number>("size")?.toDouble() ?: 1.0)
+                        result.success(null)
+                    }
                     "lyricsEnabled" -> result.success(prefs.getBoolean("lyrics_enabled", false) && notificationsAllowed())
                     "setLyricsEnabled" -> {
                         val enabled = call.arguments as? Boolean ?: false

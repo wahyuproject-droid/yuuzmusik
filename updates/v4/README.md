@@ -10,3 +10,6 @@ Changes relative to dev.2:
 - Existing sleep timer now tracks a deadline and restores display on reopen. Timers may be delayed if Android suspends/kills the process.
 - Original package ID and signing configuration unchanged. No new signing key; prior CI logs indicate debug signing, so upgrade compatibility is not guaranteed.
 - Source changes require CI and device tests. No claim of bug-free operation. Test widget media buttons, notification visibility, alarm confirmation, timer pause/resume, lyrics without plugins and ambient mode.
+
+## dev.4 / build 17
+Optional fixed top-center Android island, no drag, tap to expand lyrics and media controls. Explicit overlay permission required; hides on resume and lock screen. OEM placement and background process limitations apply. Device testing pending.

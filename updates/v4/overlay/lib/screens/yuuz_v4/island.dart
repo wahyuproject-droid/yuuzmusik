@@ -13,14 +13,36 @@ final _size = ValueNotifier<double>(1);
 const _names = ['Classic','Glass','Neon','Minimal','Capsule','Compact'];
 const _colors = [0xFF050505,0xFF19231D,0xFF10240C,0xFF151515,0xFF17212D,0xFF251A2C];
 
-class YuuzIslandSettings extends StatelessWidget {
+class YuuzIslandSettings extends StatefulWidget {
   const YuuzIslandSettings({super.key});
+  @override State<YuuzIslandSettings> createState()=>_YuuzIslandSettingsState();
+}
+class _YuuzIslandSettingsState extends State<YuuzIslandSettings> with WidgetsBindingObserver {
+  bool _outside=false,_busy=false;
+  @override void initState(){super.initState();WidgetsBinding.instance.addObserver(this);_refresh();}
+  @override void didChangeAppLifecycleState(AppLifecycleState state){if(state==AppLifecycleState.resumed)_refresh();}
+  @override void dispose(){WidgetsBinding.instance.removeObserver(this);super.dispose();}
+  Future<void> _refresh()async{
+    final v=await YuuzAndroidSurface.call<bool>('islandEnabled')??false;
+    if(mounted)setState(()=>_outside=v);
+  }
+  Future<void> _toggleOutside(bool v)async{
+    setState(()=>_busy=true);
+    final enabled=await YuuzAndroidSurface.call<bool>('setIslandEnabled',v)??false;
+    if(!mounted)return;
+    setState((){_outside=enabled;_busy=false;});
+    if(v&&!enabled)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Izinkan tampil di atas aplikasi lain, lalu aktifkan kembali.')));
+  }
   @override Widget build(BuildContext context)=>Scaffold(
     appBar:AppBar(title:const Text('Dynamic Island')),
     body:ListView(padding:const EdgeInsets.all(20),children:[
       ValueListenableBuilder<bool>(valueListenable:_enabled,builder:(_,v,__)=>SwitchListTile(
-        title:const Text('Dynamic Island'),subtitle:const Text('Di dalam YuuZMusik, tanpa izin overlay Android.'),
+        title:const Text('Dynamic Island'),subtitle:const Text('Tampilkan kapsul di dalam YuuZMusik.'),
         value:v,onChanged:(n)=>_enabled.value=n)),
+      SwitchListTile(title:const Text('Dynamic Island di luar aplikasi'),
+        subtitle:const Text('Tetap di tengah atas saat membuka Home atau aplikasi lain. Tidak bisa digeser.'),
+        value:_outside,onChanged:_busy?null:_toggleOutside),
+      const Text('Izin overlay Android diperlukan. Kapsul tidak membaca aplikasi lain dan disembunyikan saat layar terkunci.'),
       const SizedBox(height:16),const Text('Gaya pulau'),
       ValueListenableBuilder<int>(valueListenable:_preset,builder:(_,v,__)=>Wrap(spacing:8,children:[
         for(var i=0;i<_names.length;i++) ChoiceChip(label:Text(_names[i]),selected:v==i,onSelected:(_)=>_preset.value=i)])),
@@ -43,6 +65,7 @@ class _YuuzIslandHostState extends State<YuuzIslandHost> with WidgetsBindingObse
   String _requestedTrack = '';
   String _lastSurface = '';
   int _surfaceTick = 0;
+  bool _islandSending = false;
   @override void initState(){
     super.initState();
     WidgetsBinding.instance.addObserver(this);
@@ -74,6 +97,20 @@ class _YuuzIslandHostState extends State<YuuzIslandHost> with WidgetsBindingObse
           unawaited(YuuzAndroidSurface.publish(title,artist,line,playing));
         }
       }
+      if (!_active && !_islandSending) {
+        _islandSending=true;
+        final position=player.engine.position;
+        final duration=player.engine.duration.inMilliseconds;
+        final progress=duration>0?(position.inMilliseconds/duration*1000).round().clamp(0,1000):0;
+        unawaited(YuuzAndroidSurface.call<void>('updateIsland',{
+          'title': id.isEmpty||id=='Null'?'':track.title,
+          'artist':track.artists.map((a)=>a.name).join(', '),
+          'line':yuuzCurrentLine(cubit.state,id,position),
+          'playing':playing,'progress':progress,
+          'cover':track.thumbnail.urlLow??track.thumbnail.url,
+          'color':_colors[_preset.value],'size':_size.value,
+        }).whenComplete(()=>_islandSending=false));
+      }
       if(_active && _enabled.value && (playing||playing!=_lastPlaying||id!=_lastTrack||_expanded)){
         setState((){_lastTrack=id;_lastPlaying=playing;_pulse++;});
       }
@@ -81,10 +118,12 @@ class _YuuzIslandHostState extends State<YuuzIslandHost> with WidgetsBindingObse
   }
   void _changed(){if(!mounted)return;setState((){if(!_enabled.value)_expanded=false;});_start();}
   @override void didChangeAppLifecycleState(AppLifecycleState state){
-    _active=state==AppLifecycleState.resumed;_start();if(mounted)setState((){});
+    _active=state!=AppLifecycleState.paused&&state!=AppLifecycleState.hidden;
+    if(_active)unawaited(YuuzAndroidSurface.call<void>('hideIsland'));
+    _start();if(mounted)setState((){});
   }
   @override void dispose(){
-    _timer?.cancel();WidgetsBinding.instance.removeObserver(this);
+    _timer?.cancel();unawaited(YuuzAndroidSurface.call<void>('hideIsland'));WidgetsBinding.instance.removeObserver(this);
     _enabled.removeListener(_changed);_preset.removeListener(_changed);_size.removeListener(_changed);
     super.dispose();
   }
