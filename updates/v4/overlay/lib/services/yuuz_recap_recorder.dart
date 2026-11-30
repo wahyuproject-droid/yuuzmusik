@@ -16,6 +16,10 @@ class YuuzRecapRecorder {
   Track? _track;
   String? _day;
   int _pending = 0;
+  int _sessionCounter = 0;
+  String? _sessionId;
+  String? _sessionTrack;
+  int? _sessionPosition;
   Future<void> _writes = Future.value();
   File get _file => File(p.join(DBProvider.appSuppDir, 'yuuz_recap.jsonl'));
 
@@ -29,6 +33,14 @@ class YuuzRecapRecorder {
     final now = _clock.elapsedMilliseconds;
     final day = dateKey(DateTime.now());
     final pos = position.inMilliseconds;
+    final newSession = _sessionTrack != track.id || _sessionId == null ||
+        (pos < 3000 && (_sessionPosition ?? 0) > 15000);
+    if (newSession) {
+      reset();
+      _sessionTrack = track.id;
+      _sessionId = DateTime.now().microsecondsSinceEpoch.toString() + '-' + (++_sessionCounter).toString();
+    }
+    _sessionPosition = pos;
     if (_track?.id != track.id || _day != day) {
       reset();
       _track = track; _day = day;
@@ -55,7 +67,8 @@ class YuuzRecapRecorder {
     final day = _day;
     if (_pending > 0 && track != null && day != null) {
       final row = jsonEncode({'day':day,'id':track.id,'title':track.title,
-        'artists':track.artists.map((a) => a.name).toList(),'ms':_pending});
+        'artists':track.artists.map((a) => a.name).toList(),'ms':_pending,
+        'cover':track.thumbnail.urlLow ?? track.thumbnail.url,'session':_sessionId});
       _pending = 0;
       _writes = _writes.then((_) async {
         try { await _file.writeAsString(row + '\n', mode: FileMode.append, flush: true); }

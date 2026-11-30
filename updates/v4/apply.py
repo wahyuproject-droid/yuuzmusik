@@ -14,7 +14,7 @@ def edit(path, old, new, count=1):
     p.write_text(s.replace(old, new), encoding="utf-8")
 
 # Keep the established package identifier and signing configuration.
-edit("pubspec.yaml", "version: 3.3.0+13", "version: 4.0.0-dev.4+17")
+edit("pubspec.yaml", "version: 3.3.0+13", "version: 4.0.0-dev.5+18")
 for file in (here / "overlay").rglob("*"):
     if file.is_file():
         dest = root / file.relative_to(here / "overlay")

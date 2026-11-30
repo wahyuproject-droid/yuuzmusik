@@ -1,6 +1,9 @@
 package ls.streambeats.musicplayer
 
 import android.app.KeyguardManager
+import android.animation.ValueAnimator
+import android.content.res.ColorStateList
+import android.view.animation.PathInterpolator
 import android.content.*
 import android.graphics.*
 import android.graphics.drawable.GradientDrawable
@@ -23,8 +26,14 @@ class YuuzFixedIsland(private val activity: MainActivity) {
     private var title:TextView?=null
     private var artist:TextView?=null
     private var lyric:TextView?=null
-    private var wave:TextView?=null
-    private var play:TextView?=null
+    private var wave:WaveView?=null
+    private var play:ImageView?=null
+    private var animator:ValueAnimator?=null
+    private var body:LinearLayout?=null
+    private var coverRow:LinearLayout?=null
+    private var shell:GradientDrawable?=null
+    private var fraction=0f
+    private var currentColor=Color.BLACK
     private var progress:ProgressBar?=null
     private var buttons:LinearLayout?=null
     private var cover:ImageView?=null
@@ -68,13 +77,11 @@ class YuuzFixedIsland(private val activity: MainActivity) {
             if(root==null){scale=newScale;create()}
             if(scale!=newScale){scale=newScale;resize()}
             title?.text=name;artist?.text=creator
-            lyric?.text=line.ifBlank{"Lirik sinkron belum tersedia"}
-            wave?.text=if(playing)"▂▅▇▃" else "▂▂▂▂"
-            play?.text=if(playing)"Ⅱ" else "▶"
+            lyric?.let { val next=line.ifBlank{"Lirik sinkron belum tersedia"}; if(it.text.toString()!=next){it.text=next} }
+            wave?.playing=playing
+            play?.setImageResource(if(playing)android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play)
             progress?.progress=position.coerceIn(0,1000)
-            root?.background=GradientDrawable().apply{
-                setColor(color or Color.BLACK);cornerRadius=dp(28f).toFloat();setStroke(dp(1f),0x33FFFFFF)
-            }
+            if(currentColor!=color){currentColor=color;shell?.setColor(color or Color.BLACK)}
             loadCover(artwork)
         }catch(_:Exception){hide()}
     }
@@ -107,57 +114,114 @@ class YuuzFixedIsland(private val activity: MainActivity) {
         try{context.sendBroadcast(Intent(Intent.ACTION_MEDIA_BUTTON).setComponent(ComponentName(context,MediaButtonReceiver::class.java))
             .putExtra(Intent.EXTRA_KEY_EVENT,KeyEvent(KeyEvent.ACTION_DOWN,key)))}catch(_:Exception){}
     }
+    private inner class WaveView:View(context){
+        var playing=false
+            set(value){if(field!=value){field=value;invalidate()}}
+        private val paint=Paint(Paint.ANTI_ALIAS_FLAG).apply{color=Color.WHITE;strokeCap=Paint.Cap.ROUND}
+        override fun onDraw(canvas:Canvas){
+            super.onDraw(canvas)
+            val t=android.os.SystemClock.uptimeMillis()/160.0
+            val step=width/5f
+            paint.strokeWidth=dp(2f).toFloat()
+            for(i in 0..4){
+                val amplitude=if(playing)(.28+.65*kotlin.math.abs(kotlin.math.sin(t+i*1.25))).toFloat() else .22f
+                val h=height*amplitude*.55f
+                val x=step*(i+.5f)
+                canvas.drawLine(x,height/2f-h/2,x,height/2f+h/2,paint)
+            }
+            if(playing&&isShown)postInvalidateDelayed(75)
+        }
+    }
     private fun create(){
         if(Build.VERSION.SDK_INT<26)return
-        val box=LinearLayout(context).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(8f),dp(5f),dp(8f),dp(5f))}
+        val box=LinearLayout(context).apply{
+            orientation=LinearLayout.VERTICAL;setPadding(dp(8f),dp(5f),dp(8f),dp(5f))
+            clipChildren=true;clipToPadding=true;elevation=dp(6f).toFloat()
+        }
+        shell=GradientDrawable().apply{setColor(currentColor or Color.BLACK);cornerRadius=dp(24f).toFloat();setStroke(dp(1f),0x25FFFFFF)}
+        box.background=shell
         val top=LinearLayout(context).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
+        coverRow=top
         cover=ImageView(context).apply{
             setImageResource(R.mipmap.ic_launcher);scaleType=ImageView.ScaleType.CENTER_CROP
             background=GradientDrawable().apply{setColor(0xFF222222.toInt());cornerRadius=dp(8f).toFloat()};clipToOutline=true
         }
-        top.addView(cover,LinearLayout.LayoutParams(dp(30f),dp(30f)))
-        title=label("YuuZMusik",12f).apply{setPadding(dp(8f),0,dp(5f),0);setTypeface(null,Typeface.BOLD)}
-        top.addView(title,LinearLayout.LayoutParams(0,dp(34f),1f))
-        wave=label("▂▅▇▃",14f).apply{setTextColor(0xFFB6FF00.toInt())}
-        top.addView(wave)
-        top.setOnClickListener{expanded=!expanded;render()}
+        top.addView(cover,LinearLayout.LayoutParams(dp(28f),dp(28f)))
+        val textStack=LinearLayout(context).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER_VERTICAL;setPadding(dp(8f),0,dp(6f),0)}
+        title=label("YuuZMusik",11f).apply{setTypeface(null,Typeface.BOLD)}
+        artist=label("",11f).apply{setTextColor(0xFFB3B3B3.toInt());visibility=View.GONE}
+        textStack.addView(title);textStack.addView(artist)
+        top.addView(textStack,LinearLayout.LayoutParams(0,-1,1f))
+        wave=WaveView()
+        top.addView(wave,LinearLayout.LayoutParams(dp(24f),dp(24f)))
+        top.setOnClickListener{expanded=!expanded;animateIsland()}
         top.contentDescription="Dynamic Island, ketuk untuk membuka atau menutup"
-        box.addView(top)
-        artist=label("",12f).apply{setTextColor(0xFFBBBBBB.toInt());setPadding(dp(8f),dp(5f),dp(8f),dp(3f))}
-        box.addView(artist)
-        lyric=label("",15f).apply{maxLines=3;setPadding(dp(8f),dp(6f),dp(8f),dp(7f));setTypeface(null,Typeface.BOLD)}
-        box.addView(lyric)
-        progress=ProgressBar(context,null,android.R.attr.progressBarStyleHorizontal).apply{max=1000}
-        box.addView(progress,LinearLayout.LayoutParams(-1,dp(5f)))
+        box.addView(top,LinearLayout.LayoutParams(-1,dp(34f)))
+        val extra=LinearLayout(context).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(4f),dp(3f),dp(4f),0);visibility=View.GONE;alpha=0f}
+        body=extra
+        lyric=label("",13f).apply{maxLines=2;gravity=Gravity.CENTER_VERTICAL;setTypeface(null,Typeface.BOLD)}
+        extra.addView(lyric,LinearLayout.LayoutParams(-1,dp(36f)))
+        progress=ProgressBar(context,null,android.R.attr.progressBarStyleHorizontal).apply{
+            max=1000;progressTintList=ColorStateList.valueOf(Color.WHITE);progressBackgroundTintList=ColorStateList.valueOf(0xFF333333.toInt())
+        }
+        extra.addView(progress,LinearLayout.LayoutParams(-1,dp(3f)))
         val row=LinearLayout(context).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER}
-        fun button(text:String,desc:String,action:()->Unit)=label(text,23f).apply{gravity=Gravity.CENTER;contentDescription=desc;setOnClickListener{action()}}
-        row.addView(button("‹","Lagu sebelumnya"){media(KeyEvent.KEYCODE_MEDIA_PREVIOUS)},LinearLayout.LayoutParams(0,dp(44f),1f))
-        play=button("Ⅱ","Putar atau jeda"){media(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)}
-        row.addView(play,LinearLayout.LayoutParams(0,dp(44f),1f))
-        row.addView(button("›","Lagu berikutnya"){media(KeyEvent.KEYCODE_MEDIA_NEXT)},LinearLayout.LayoutParams(0,dp(44f),1f))
-        row.addView(button("×","Tutup panel"){expanded=false;render()},LinearLayout.LayoutParams(0,dp(44f),1f))
-        buttons=row;box.addView(row)
-        expanded=false
-        val lp=WindowManager.LayoutParams(width(),WindowManager.LayoutParams.WRAP_CONTENT,WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+        fun button(icon:Int,desc:String,action:()->Unit)=ImageView(context).apply{
+            setImageResource(icon);setColorFilter(Color.WHITE);scaleType=ImageView.ScaleType.CENTER_INSIDE
+            setPadding(dp(8f),dp(7f),dp(8f),dp(7f));contentDescription=desc;setOnClickListener{action()}
+        }
+        row.addView(button(android.R.drawable.ic_media_previous,"Lagu sebelumnya"){media(KeyEvent.KEYCODE_MEDIA_PREVIOUS)},LinearLayout.LayoutParams(0,dp(38f),1f))
+        play=button(android.R.drawable.ic_media_play,"Putar atau jeda"){media(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)}
+        row.addView(play,LinearLayout.LayoutParams(0,dp(38f),1f))
+        row.addView(button(android.R.drawable.ic_media_next,"Lagu berikutnya"){media(KeyEvent.KEYCODE_MEDIA_NEXT)},LinearLayout.LayoutParams(0,dp(38f),1f))
+        row.addView(button(android.R.drawable.ic_menu_close_clear_cancel,"Tutup panel"){expanded=false;animateIsland()},LinearLayout.LayoutParams(0,dp(38f),1f))
+        buttons=row;extra.addView(row);box.addView(extra)
+        expanded=false;fraction=0f
+        val lp=WindowManager.LayoutParams(width(0f),height(0f),WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,PixelFormat.TRANSLUCENT).apply{
                 gravity=Gravity.TOP or Gravity.CENTER_HORIZONTAL;x=0;y=dp(4f)
             }
-        params=lp;root=box;render();wm.addView(box,lp)
+        params=lp;root=box;wm.addView(box,lp)
+        box.alpha=0f;box.animate().alpha(1f).setDuration(170).start()
     }
-    private fun width():Int=dp(((if(expanded)340 else 190)*scale).toFloat()).coerceAtMost((context.resources.displayMetrics.widthPixels-dp(16f)).coerceAtLeast(dp(120f)))
+    private fun width(f:Float):Int {
+        val available=(context.resources.displayMetrics.widthPixels-dp(20f)).coerceAtLeast(dp(120f))
+        return dp(((176f+144f*f)*scale).toFloat()).coerceAtMost(available)
+    }
+    private fun height(f:Float)=dp(44f+92f*f)
     private fun resize(){
         val lp=params?:return
-        lp.width=width();lp.gravity=Gravity.TOP or Gravity.CENTER_HORIZONTAL;lp.x=0;lp.y=dp(4f)
+        lp.width=width(fraction);lp.height=height(fraction)
+        lp.gravity=Gravity.TOP or Gravity.CENTER_HORIZONTAL;lp.x=0;lp.y=dp(4f)
         root?.let{try{wm.updateViewLayout(it,lp)}catch(_:Exception){}}
     }
-    private fun render(){
-        val v=if(expanded)View.VISIBLE else View.GONE
-        artist?.visibility=v;lyric?.visibility=v;progress?.visibility=v;buttons?.visibility=v
-        title?.textSize=if(expanded)16f else 12f;resize()
+    private fun animateIsland(){
+        animator?.cancel()
+        val target=if(expanded)1f else 0f
+        if(expanded){body?.visibility=View.VISIBLE;artist?.visibility=View.VISIBLE}
+        animator=ValueAnimator.ofFloat(fraction,target).apply{
+            duration=if(expanded)360L else 280L
+            interpolator=PathInterpolator(.2f,.8f,.2f,1f)
+            addUpdateListener{
+                fraction=it.animatedValue as Float
+                title?.textSize=11f+3f*fraction
+                val artSize=dp(28f+10f*fraction)
+                cover?.let{v->v.layoutParams=v.layoutParams.apply{width=artSize;height=artSize}}
+                coverRow?.let{v->v.layoutParams=v.layoutParams.apply{height=dp(34f+10f*fraction)}}
+                body?.alpha=((fraction-.22f)/.78f).coerceIn(0f,1f)
+                artist?.alpha=body?.alpha?:0f
+                shell?.cornerRadius=dp(24f+2f*fraction).toFloat()
+                resize()
+                if(fraction==0f&&!expanded){body?.visibility=View.GONE;artist?.visibility=View.GONE}
+            }
+            start()
+        }
     }
     fun hide(){
-        root?.let{try{wm.removeViewImmediate(it)}catch(_:Exception){}}
-        root=null;title=null;artist=null;lyric=null;wave=null;play=null;progress=null;buttons=null;cover=null;params=null;expanded=false
+        animator?.cancel();animator=null
+        root?.let{it.animate().cancel();try{wm.removeViewImmediate(it)}catch(_:Exception){}}
+        root=null;title=null;artist=null;lyric=null;wave=null;play=null;progress=null;buttons=null;cover=null;params=null
+        body=null;coverRow=null;shell=null;expanded=false;fraction=0f
     }
     fun close(){hide();if(registered){try{context.unregisterReceiver(receiver)}catch(_:Exception){};registered=false};worker.shutdownNow()}
 }

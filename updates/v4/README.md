@@ -13,3 +13,7 @@ Changes relative to dev.2:
 
 ## dev.4 / build 17
 Optional fixed top-center Android island, no drag, tap to expand lyrics and media controls. Explicit overlay permission required; hides on resume and lock screen. OEM placement and background process limitations apply. Device testing pending.
+
+## dev.5 / build 18
+- Island only outside the app; lyrics/notification/widget sync host retained. Compact black 176x44dp capsule and expanded up to 320x136dp at standard size, fixed top center, animated width/height and fade, white progress, native media icons and animated waveform. Explicit permission remains necessary. Android device verification pending.
+- Six-page recap story with auto-advance, swipe/tap navigation, pause, yearly/7-day/30-day filter, actual durations, artwork, top song/artist, top 5 and current streak. New logs include artwork and observed session IDs; session counts mean at least 30 seconds of measured listening, not exact playback counts. Legacy logs retain duration but have no historical session counts. Missing artwork uses history or a placeholder.
