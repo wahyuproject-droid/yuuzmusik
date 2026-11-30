@@ -133,8 +133,9 @@ class _YuuzPosterViewState extends State<YuuzPosterView> with SingleTickerProvid
     child:RepaintBoundary(key:boundary,child:AspectRatio(aspectRatio:ratio,child:ClipRRect(
       borderRadius:BorderRadius.circular(18),child:LayoutBuilder(builder:(context,c){
         final w=c.maxWidth,h=c.maxHeight,n=selected.length;
-        final cardW=math.min(w*(n<=1?.62:n<=3?.40:.36),h*(n>=3?.26:.37));
-        final cardH=cardW*1.47,pos=_positions(n);
+        final double cardW = math.min<double>(w * (n <= 1 ? 0.62 : n <= 3 ? 0.40 : 0.36), h * (n >= 3 ? 0.26 : 0.37));
+        final double cardH = cardW * 1.47;
+        final pos = _positions(n);
         return AnimatedBuilder(animation:motion,builder:(context,_){
           final phase=motion.value*2*math.pi;
           return Stack(fit:StackFit.expand,children:[
@@ -149,7 +150,7 @@ class _YuuzPosterViewState extends State<YuuzPosterView> with SingleTickerProvid
                 final old=offsets[selected[i].id]??pos[i];
                 offsets[selected[i].id]=Offset((old.dx+d.delta.dx/w).clamp(.12,.88).toDouble(),(old.dy+d.delta.dy/h).clamp(.12,.88).toDouble());
               }),child:Transform.translate(offset:Offset(math.sin(phase+i)*3,math.cos(phase+i*1.2)*5),
-                child:Transform.rotate(angle:(n==1?0:(i.isEven?-.085:.085))+math.sin(phase+i)*.025,child:_card(selected[i],cardW,cardH)))),
+                child:Transform.rotate(angle: (n == 1 ? 0.0 : (i.isEven ? -0.085 : 0.085)) + math.sin(phase+i)*0.025,child:_card(selected[i],cardW,cardH)))),
             ),
             const Positioned(bottom:10,left:0,right:0,child:Row(mainAxisAlignment:MainAxisAlignment.center,children:[
               Icon(Icons.headphones_rounded,color:Colors.white70,size:12),SizedBox(width:4),
