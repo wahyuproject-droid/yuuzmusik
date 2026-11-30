@@ -14,7 +14,7 @@ def edit(path, old, new, count=1):
     p.write_text(s.replace(old, new), encoding="utf-8")
 
 # Keep the established package identifier and signing configuration.
-edit("pubspec.yaml", "version: 3.3.0+13", "version: 4.0.0-dev.5+18")
+edit("pubspec.yaml", "version: 3.3.0+13", "version: 4.0.0-dev.6+19")
 for file in (here / "overlay").rglob("*"):
     if file.is_file():
         dest = root / file.relative_to(here / "overlay")
@@ -96,21 +96,110 @@ edit(p, "    this.isDesktop = false,\n    super.key,", "    this.isDesktop = fal
 edit(p, "    if (oldWidget.lyricOffset != widget.lyricOffset) _forceSyncRecalculation();", "    if (oldWidget.lyricOffset != widget.lyricOffset || oldWidget.state.lyrics != widget.state.lyrics) _forceSyncRecalculation();")
 edit(p, "newIndex != _currentIndex && newIndex != -1", "newIndex != _currentIndex", count=2)
 edit(p, "    if (lyrics == null || lyrics.isEmpty) return 0;\n    if (currentPosition < lyrics[0].start) return 0;", "    if (lyrics == null || lyrics.isEmpty) return -1;\n    if (currentPosition < lyrics[0].start) return -1;")
-edit(p, "                text: lyric.text,", "                text: lyric.text,\n                words: widget.wordMode ? lyric.words : const [],")
-edit(p, "  final String text;\n  final Duration startTime;", "  final String text;\n  final List<TimedLyricWord> words;\n  final Duration startTime;")
-edit(p, "    required this.text,\n    required this.startTime,", "    required this.text,\n    required this.words,\n    required this.startTime,")
-edit(p, "                        final elapsed = currentPosition.inMilliseconds -", """                        if (words.isNotEmpty) {
-                          return Text.rich(TextSpan(children: [
-                            for (final word in words)
-                              TextSpan(text: word.text, style: TextStyle(
-                                color: currentPosition >= word.start ? const Color(0xFFB6FF00) : Colors.white54,
-                              )),
-                          ]), style: textStyle);
+edit(p, "                text: lyric.text,", "                text: lyric.text,\n                words: lyric.words,\n                wordMode: widget.wordMode,")
+edit(p, "  final String text;\n  final Duration startTime;", "  final String text;\n  final List<TimedLyricWord> words;\n  final bool wordMode;\n  final Duration startTime;")
+edit(p, "    required this.text,\n    required this.startTime,", "    required this.text,\n    required this.words,\n    required this.wordMode,\n    required this.startTime,")
+# Word highlighting follows the existing player position notifier.
+edit(p, "                        final elapsed = currentPosition.inMilliseconds -", """                        if (wordMode) {
+                          return _YuuzWordLyricFill(
+                            text: text, words: words, start: startTime,
+                            end: endTime, position: currentPosition, style: textStyle,
+                          );
                         }
-                        // Line-only sources are highlighted as a whole; no invented word timing.
-                        return Text(text, style: textStyle.copyWith(color: const Color(0xFFB6FF00)));
+                        return Text(text, style: textStyle.copyWith(color: Colors.white));
                         /* final elapsed = currentPosition.inMilliseconds -""")
 edit(p, "                          child: child!,\n                        );", "                          child: child!,\n                        ); */")
+edit(p, ".throttleTime(const Duration(milliseconds: 200))", ".throttleTime(const Duration(milliseconds: 90), trailing: true)")
+edit(p, "        fontSize: isDesktop ? 34 : 28,", "        fontSize: isDesktop ? 36 : 30,")
+edit(p, "        height: 1.28);", "        height: 1.24);")
+edit(p, "      padding: const EdgeInsets.symmetric(vertical: 16),", "      padding: const EdgeInsets.symmetric(vertical: 14),")
+edit(p, "opacity: isActive ? 1.0 : (isPast ? 0.30 : 0.48),", "opacity: isActive ? 1.0 : (isPast ? 0.32 : 0.48),")
+edit(p, "state.lyrics.parsedLyrics != null", "state.lyrics.parsedLyrics?.lyrics.isNotEmpty == true")
+f = root / p
+with f.open("a", encoding="utf-8") as out:
+    out.write(r'''
+
+// Reuses the actual player clock. No animation timer, no extra network calls.
+class _YuuzWordLyricFill extends StatelessWidget {
+  const _YuuzWordLyricFill({required this.text, required this.words,
+    required this.start, required this.end, required this.position,
+    required this.style});
+  final String text;
+  final List<TimedLyricWord> words;
+  final Duration start, end, position;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    final from = start.inMilliseconds;
+    final to = end.inMilliseconds;
+    final hasExact = words.isNotEmpty &&
+        words.map((w) => w.text).join().trim() == text.trim() &&
+        List.generate(words.length, (i) => i).every((i) =>
+          words[i].start.inMilliseconds >= from &&
+          (i == 0 || words[i].start >= words[i-1].start));
+    final segments = hasExact ? words.map((w) => w.text).toList()
+        : RegExp(r'\S+\s*|\s+').allMatches(text).map((m) => m.group(0)!).toList();
+    if (segments.isEmpty) return Text(text, style: style);
+    final times = <int>[];
+    int lineEnd = to > from ? to : from + 3000;
+    if (hasExact) {
+      times.addAll(words.map((w) => w.start.inMilliseconds));
+      if (lineEnd <= times.last) lineEnd = times.last + 450;
+    } else {
+      // The source contains only line timing; word positions are an estimate.
+      final window = (lineEnd - from).clamp(1, 12000).toInt();
+      lineEnd = from + window;
+      final weights = segments.map((s) => s.trim().runes.length.clamp(1, 12).toInt()).toList();
+      final sum = weights.fold<int>(0, (a,b) => a+b);
+      var elapsed = 0;
+      for (final weight in weights) {
+        times.add(from + (window * elapsed / sum).round());
+        elapsed += weight;
+      }
+    }
+    final now = position.inMilliseconds;
+    final spans = <TextSpan>[];
+    for (var i=0; i<segments.length; i++) {
+      final begin = times[i];
+      final finish = i+1<times.length ? times[i+1] : lineEnd;
+      final length = (finish-begin).clamp(1, 12000).toInt();
+      final progress = ((now-begin)/length).clamp(0.0,1.0).toDouble();
+      final active = now >= begin && now < finish;
+      final color = active
+          ? Color.lerp(Colors.white54, const Color(0xFFB6FF00), (progress*2.5).clamp(0.0,1.0).toDouble())!
+          : now >= finish ? Colors.white : Colors.white38;
+      spans.add(TextSpan(text: segments[i], style: TextStyle(color: color)));
+    }
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (!hasExact)
+          const Padding(padding: EdgeInsets.only(bottom: 5),
+            child: Text('Estimasi per kata', style: TextStyle(
+              color: Colors.white54, fontSize: 10, fontWeight: FontWeight.w500))),
+        Text.rich(TextSpan(children: spans), style: style, textAlign: TextAlign.start),
+      ],
+    );
+  }
+}
+''')
+# Remove the other external playlist transfer entry point from Library.
+p = "lib/screens/screen/library_screen.dart"
+f = root / p
+s = f.read_text(encoding="utf-8")
+end = s.index("            icon: const Icon(FontAwesome.file_import_solid,")
+start = s.rfind("          IconButton(", 0, end)
+stop = s.index("          ),", end) + len("          ),\n")
+if start < 0 or "RoutePaths.importMediaFromPlatforms" not in s[start:stop]:
+    raise RuntimeError("Unexpected Library import menu")
+s = s[:start] + s[stop:]
+for name in ("content_import_cubit", "content_import_state"):
+    s = s.replace("import 'package:streambeats/plugins/blocs/import/" + name + ".dart';\n", "")
+if "RoutePaths.importMediaFromPlatforms" in s:
+    raise RuntimeError("Unexpected transfer menu remains")
+f.write_text(s, encoding="utf-8")
 # Search concurrently, preserve configured priority as tie-breaker; prefer real word/line timing.
 p = "lib/blocs/lyrics/lyrics_cubit.dart"
 f = root / p
@@ -157,7 +246,6 @@ edit(p, "    final isPlaying = _engine.playing;", "    final isPlaying = _engine
 edit(p, "  Future<void> dispose() async {", "  Future<void> dispose() async {\n    YuuzRecapRecorder.instance.reset();\n    await YuuzRecapRecorder.instance.flush();")
 p = "lib/screens/widgets/home_sidebar_drawer.dart"
 edit(p, "import 'package:flutter/material.dart';", """import 'package:flutter/material.dart';
-import 'package:streambeats/core/constants/route_paths.dart';
 import 'package:streambeats/screens/yuuz_v4/recap_view.dart';
 import 'package:streambeats/screens/yuuz_v4/listening_tools.dart';
 import 'package:streambeats/screens/yuuz_v4/island.dart';""")
@@ -177,10 +265,6 @@ edit(p, "                  _buildSectionTitle('FITUR'),", """                  _
                   _buildDrawerItem(label: 'Widget & Lirik Layar Kunci', icon: Icons.widgets_outlined, onTap: () {
                     final nav = Navigator.of(context); nav.pop();
                     nav.push(MaterialPageRoute(builder: (_) => const YuuzSurfaceSettings()));
-                  }),
-                  _buildDrawerItem(label: 'Transfer Playlist', icon: Icons.playlist_add_rounded, onTap: () {
-                    final router = GoRouter.of(context); Navigator.pop(context);
-                    router.pushNamed(RoutePaths.importMediaFromPlatforms);
                   }),
                   _buildDrawerItem(label: 'Dynamic Island', icon: Icons.picture_in_picture_alt_rounded, onTap: () {
                     final nav = Navigator.of(context); nav.pop();
@@ -275,4 +359,15 @@ edit(p, '        <meta-data\n            android:name="flutterEmbedding"', '''  
 manifest = (root / p).read_text(encoding="utf-8")
 if manifest.count("SYSTEM_ALERT_WINDOW") != 1:
     raise RuntimeError("Expected exactly one island permission")
-print("Applied V4 dev.3: automatic lyrics, ambient, widgets, lock-screen notification and alarm")
+# Upgrade line-only cached lyrics without discarding usable offline lyrics.
+p = "lib/blocs/lyrics/lyrics_cubit.dart"
+edit(p, "    if (_isStale(requestId)) return;\n\n    if (cached != null", "    if (_isStale(requestId) || isClosed) return;\n\n    if (cached != null")
+edit(p, """      log('Lyrics loaded for ID: ${track.id} [Offline]', name: 'LyricsCubit');
+      return;
+    }""", """      log('Lyrics loaded for ID: ${track.id} [Offline]', name: 'LyricsCubit');
+      if (cached.parsedLyrics?.lyrics.any((line) => line.words.isNotEmpty) == true) return;
+    }""")
+edit(p, "    Lyrics? winner;", "    Lyrics? winner = cached != null && cached.mediaID == track.id && score(cached) > 0 ? cached : null;")
+edit(p, "    if (winner != null) {\n      emit(LyricsLoaded(winner, track));\n      _autoSave(winner);", "    if (winner != null) {\n      emit(LyricsLoaded(winner, track));\n      if (!identical(winner, cached)) _autoSave(winner);")
+edit(p, "    final priority = await _loadPriority();\n    if (_isStale(requestId)) return;", "    final priority = await _loadPriority();\n    if (_isStale(requestId) || isClosed) return;")
+print("Applied V4 dev.6 / build 19: word-level lyric fill and removed transfer menus")
