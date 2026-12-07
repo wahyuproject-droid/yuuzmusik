@@ -44,10 +44,7 @@ class MainActivity : AudioServiceActivity() {
                     "islandSize" -> result.success(prefs.getFloat("island_size",1f).toDouble())
                     "saveIslandStyle" -> {
                         val preset = (call.argument<Number>("preset")?.toInt() ?: 2).coerceIn(0,5)
-                        val size = (call.argument<Number>("size")?.toDouble() ?: 1.0,
-                            call.argument<Number>("endColor")?.toInt() ?: android.graphics.Color.BLACK,
-                            call.argument<Number>("elapsedMs")?.toLong() ?: 0L,
-                            call.argument<Number>("durationMs")?.toLong() ?: 0L).coerceIn(.8,1.2)
+                        val size = (call.argument<Number>("size")?.toDouble() ?: 1.0).coerceIn(0.8, 1.2)
                         prefs.edit().putInt("island_preset",preset).putFloat("island_size",size.toFloat()).apply()
                         result.success(null)
                     }
@@ -57,7 +54,10 @@ class MainActivity : AudioServiceActivity() {
                             call.argument<String>("line") ?: "", call.argument<Boolean>("playing") == true,
                             call.argument<Number>("progress")?.toInt() ?: 0, call.argument<String>("cover") ?: "",
                             call.argument<Number>("color")?.toInt() ?: android.graphics.Color.BLACK,
-                            call.argument<Number>("size")?.toDouble() ?: 1.0)
+                            call.argument<Number>("size")?.toDouble() ?: 1.0,
+                            call.argument<Number>("endColor")?.toInt() ?: android.graphics.Color.BLACK,
+                            call.argument<Number>("elapsedMs")?.toLong() ?: 0L,
+                            call.argument<Number>("durationMs")?.toLong() ?: 0L)
                         result.success(null)
                     }
                     "lyricsEnabled" -> result.success(prefs.getBoolean("lyrics_enabled", false) && notificationsAllowed())
