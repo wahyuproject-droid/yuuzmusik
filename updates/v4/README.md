@@ -17,3 +17,8 @@ Optional fixed top-center Android island, no drag, tap to expand lyrics and medi
 ## dev.5 / build 18
 - Island only outside the app; lyrics/notification/widget sync host retained. Compact black 176x44dp capsule and expanded up to 320x136dp at standard size, fixed top center, animated width/height and fade, white progress, native media icons and animated waveform. Explicit permission remains necessary. Android device verification pending.
 - Six-page recap story with auto-advance, swipe/tap navigation, pause, yearly/7-day/30-day filter, actual durations, artwork, top song/artist, top 5 and current streak. New logs include artwork and observed session IDs; session counts mean at least 30 seconds of measured listening, not exact playback counts. Legacy logs retain duration but have no historical session counts. Missing artwork uses history or a placeholder.
+
+## dev.7 / build 20
+- Dynamic Island: six persistent presets, gradient backgrounds in actual Android overlay, compact/expanded demo preview, elapsed and remaining time, wider rounded expanded card. Existing overlay permission only; no accessibility service added. Preview uses sample data.
+- Recap: redesigned pink-purple top-five story with ranked artwork and actual measured listening duration. Other stories, filters and pause/swipe retained.
+- Existing package identifier and signing retained. Build and device verification required; prior debug signing can prevent installing over an existing APK.

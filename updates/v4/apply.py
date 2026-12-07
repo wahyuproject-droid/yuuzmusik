@@ -14,7 +14,7 @@ def edit(path, old, new, count=1):
     p.write_text(s.replace(old, new), encoding="utf-8")
 
 # Keep the established package identifier and signing configuration.
-edit("pubspec.yaml", "version: 3.3.0+13", "version: 4.0.0-dev.6+19")
+edit("pubspec.yaml", "version: 3.3.0+13", "version: 4.0.0-dev.7+20")
 for file in (here / "overlay").rglob("*"):
     if file.is_file():
         dest = root / file.relative_to(here / "overlay")
@@ -370,4 +370,4 @@ edit(p, """      log('Lyrics loaded for ID: ${track.id} [Offline]', name: 'Lyric
 edit(p, "    Lyrics? winner;", "    Lyrics? winner = cached != null && cached.mediaID == track.id && score(cached) > 0 ? cached : null;")
 edit(p, "    if (winner != null) {\n      emit(LyricsLoaded(winner, track));\n      _autoSave(winner);", "    if (winner != null) {\n      emit(LyricsLoaded(winner, track));\n      if (!identical(winner, cached)) _autoSave(winner);")
 edit(p, "    final priority = await _loadPriority();\n    if (_isStale(requestId)) return;", "    final priority = await _loadPriority();\n    if (_isStale(requestId) || isClosed) return;")
-print("Applied V4 dev.6 / build 19: word-level lyric fill and removed transfer menus")
+print("Applied V4 dev.7 / build 20: island presets and recap redesign")

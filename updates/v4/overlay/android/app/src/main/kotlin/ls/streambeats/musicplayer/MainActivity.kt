@@ -40,6 +40,17 @@ class MainActivity : AudioServiceActivity() {
                 when (call.method) {
                     "islandEnabled" -> result.success(island.enabled())
                     "setIslandEnabled" -> result.success(island.setEnabled(call.arguments as? Boolean ?: false))
+                    "islandPreset" -> result.success(prefs.getInt("island_preset",2))
+                    "islandSize" -> result.success(prefs.getFloat("island_size",1f).toDouble())
+                    "saveIslandStyle" -> {
+                        val preset = (call.argument<Number>("preset")?.toInt() ?: 2).coerceIn(0,5)
+                        val size = (call.argument<Number>("size")?.toDouble() ?: 1.0,
+                            call.argument<Number>("endColor")?.toInt() ?: android.graphics.Color.BLACK,
+                            call.argument<Number>("elapsedMs")?.toLong() ?: 0L,
+                            call.argument<Number>("durationMs")?.toLong() ?: 0L).coerceIn(.8,1.2)
+                        prefs.edit().putInt("island_preset",preset).putFloat("island_size",size.toFloat()).apply()
+                        result.success(null)
+                    }
                     "hideIsland" -> { island.hide(); result.success(null) }
                     "updateIsland" -> {
                         island.update(call.argument<String>("title") ?: "", call.argument<String>("artist") ?: "",

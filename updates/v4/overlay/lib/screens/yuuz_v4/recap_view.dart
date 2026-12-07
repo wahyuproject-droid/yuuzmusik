@@ -41,7 +41,7 @@ class _RecapStoryState extends State<_RecapStory> with SingleTickerProviderState
   int page=0,range=0;
   bool paused=false;
   static const count=6;
-  static const colors=[Color(0xFF183C25),Color(0xFF254B43),Color(0xFF895968),Color(0xFF3C426D),Color(0xFF654537),Color(0xFF294733)];
+  static const colors=[Color(0xFF183C25),Color(0xFF254B43),Color(0xFF895968),Color(0xFF3C426D),Color(0xFF9C326F),Color(0xFF294733)];
   @override void initState(){
     super.initState();
     WidgetsBinding.instance.addObserver(this);
@@ -118,7 +118,7 @@ class _RecapStoryState extends State<_RecapStory> with SingleTickerProviderState
       Positioned.fill(child:PageView.builder(controller:pager,itemCount:count,onPageChanged:_change,itemBuilder:(context,i){
         final cover=i==2?(first?.cover??''):i==3?(artistArt[person?.key]??''):'';
         return Container(decoration:BoxDecoration(gradient:LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomCenter,
-          colors:[colors[i],Color.lerp(colors[i],Colors.black,.55)!,const Color(0xFF090909)])),
+          colors:i==4?const [Color(0xFFB84A91),Color(0xFF84245F),Color(0xFF271128)]:[colors[i],Color.lerp(colors[i],Colors.black,.55)!,const Color(0xFF090909)])),
           child:LayoutBuilder(builder:(context,c){
             final size=math.min(240.0,math.min(c.maxWidth*.65,c.maxHeight*.32));
             return GestureDetector(behavior:HitTestBehavior.opaque,
@@ -152,19 +152,20 @@ class _RecapStoryState extends State<_RecapStory> with SingleTickerProviderState
                       _chip(((person?.value??0)/60000).toStringAsFixed(1)+' menit'),
                     ],
                     if(i==4)...[
-                      _heading('Yang paling sering kamu dengar'),const SizedBox(height:12),_big('Top 5 lagu',size:38),
-                      const SizedBox(height:22),
+                      const Align(alignment:Alignment.centerLeft,child:Text('5 lagu teratas',style:TextStyle(color:Colors.white,fontSize:30,fontWeight:FontWeight.w800,letterSpacing:-.5))),
+                      const SizedBox(height:24),
                       if(top.isEmpty)_chip('Belum ada data'),
-                      for(var j=0;j<math.min(5,top.length);j++)Padding(padding:const EdgeInsets.symmetric(vertical:7),
+                      for(var j=0;j<math.min(5,top.length);j++)Padding(padding:const EdgeInsets.symmetric(vertical:9),
                         child:Row(children:[
-                          SizedBox(width:24,child:Text((j+1).toString(),style:const TextStyle(color:Colors.white60,fontSize:15))),
-                          _art(top[j].cover,44),const SizedBox(width:11),
+                          SizedBox(width:30,child:Text((j+1).toString(),style:const TextStyle(color:Colors.white,fontSize:21,fontWeight:FontWeight.w800))),
+                          _art(top[j].cover,54),const SizedBox(width:13),
                           Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-                            Text(top[j].title,maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.white,fontWeight:FontWeight.w700)),
-                            Text(top[j].artist,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.white60,fontSize:11)),
+                            Text(top[j].title,maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.white,fontWeight:FontWeight.w700,fontSize:16)),
+                            Text(top[j].artist,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.white70,fontSize:13,fontWeight:FontWeight.w500)),
                           ])),
-                          Text((top[j].ms/60000).toStringAsFixed(1)+' m',style:const TextStyle(color:Colors.white70,fontSize:12)),
                         ])),
+                      const SizedBox(height:18),
+                      if(top.isNotEmpty)const Align(alignment:Alignment.centerLeft,child:Text('Diurutkan berdasarkan durasi mendengarkan',style:TextStyle(color:Colors.white70,fontSize:12))),
                     ],
                     if(i==5)...[
                       const Icon(Icons.local_fire_department_outlined,color:Colors.white,size:64),const SizedBox(height:20),
